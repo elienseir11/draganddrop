@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Python Logic Sequencer: Fill-in-the-Blanks</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for the code blocks and slots */
+        .code-piece {
+            cursor: grab;
+            user-select: none;
+            transition: all 0.1s ease-in-out;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            display: inline-block;
+            white-space: nowrap; /* Prevent piece from breaking */
+        }
+        .code-piece:hover {
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.15);
+        }
+        
+        .slot-container {
+            display: inline-block;
+            min-width: 6rem; /* Ensures enough room for most pieces */
+            height: 1.8rem;
+            vertical-align: middle;
+            margin: 0 0.25rem;
+            border-radius: 0.25rem;
+            border: 2px dashed #9ca3af; /* gray-400 */
+            background-color: #f3f4f6; /* gray-100 */
+            transition: all 0.2s;
+            line-height: 1.5rem;
+            text-align: center;
+            font-size: 0.875rem; /* text-sm */
+            font-style: italic;
+            color: #9ca3af;
+        }
+
+        .slot-container.active {
+            border-color: #3b82f6; /* Blue-500 */
+            background-color: #eff6ff; /* Blue-50 */
+        }
+
+        .slot-container.filled {
+            border-style: solid;
+            border-color: #4f46e5; /* Indigo-600 */
+            background-color: #eef2ff; /* Indigo-50 */
+            padding: 0 0.5rem;
+            min-width: unset; /* Let content dictate width when filled */
+        }
+
+        .code-line {
+            background-color: #ffffff;
+            border-left: 4px solid #4f46e5; /* Indigo-600 */
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['Consolas', 'Monaco', 'monospace'],
+                    },
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gray-50 min-h-screen p-4 md:p-8 font-sans">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-extrabold text-indigo-700">Syntax Challenge: Fill-in-the-Blanks</h1>
+            <p class="text-lg text-gray-600 mt-2">Drag the code pieces into the correct positions to complete the program logic.</p>
+        </header>
+
+        <!-- Main Layout: Source on Left, Template on Right (Stacked on Mobile) -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+            <!-- 1. Source: Code Pieces -->
+            <div id="source-pieces" class="lg:col-span-1 bg-white p-6 rounded-xl shadow-lg h-fit">
+                <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Code Pieces (Source)</h2>
+                <div class="flex flex-wrap gap-2 justify-center lg:justify-start" id="draggable-items-container">
+                    <!-- Code pieces will be generated here by JS -->
+                </div>
+            </div>
+
+            <!-- 2. Target: Code Template with Blanks -->
+            <div class="lg:col-span-2 bg-gray-100 p-6 rounded-xl shadow-inner">
+                <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Program Template</h2>
+                <div class="space-y-4 font-mono text-sm" id="code-template-container">
+                    <!-- Code lines with slots will be generated here by JS -->
+                </div>
+
+                <!-- Control and Feedback Area -->
+                <div class="mt-8 pt-4 border-t flex flex-col sm:flex-row items-center justify-between">
+                    <button id="check-button" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-6 rounded-lg transition duration-200 shadow-md w-full sm:w-auto">
+                        Check Syntax
+                    </button>
+                    <div id="feedback-message" class="mt-4 sm:mt-0 text-lg font-medium">
+                        <!-- Feedback message appears here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Define the draggable tokens and their correct slot IDs
+        const CODE_PIECES = [
+            { id: 1, piece: 'die_one', slot: 1, explanation: 'The variable name receiving the first integer input.' },
+            { id: 2, piece: 'input', slot: 2, explanation: 'The function used to capture user text input, which returns a string.' },
+            { id: 3, piece: 'print', slot: 3, explanation: 'The function used to display the first roll value.' },
+            { id: 4, piece: '=', slot: 4, explanation: 'The assignment operator used to store the second integer input.' },
+            { id: 5, piece: 'die_two', slot: 5, explanation: 'The variable name whose value is displayed.' },
+            { id: 6, piece: 'rolled_doubles', slot: 6, explanation: 'The variable storing the boolean result of the comparison (True/False).' },
+            { id: 7, piece: '==', slot: 7, explanation: 'The equality operator used to compare the two variables.' },
+            { id: 8, piece: 'str', slot: 8, explanation: 'The function used to convert the boolean result to a string for concatenation.' },
+            { id: 9, piece: 'int', slot: 9, explanation: 'The function used to convert string input to a numerical integer.' }
+        ];
+
+        // Define the program structure with slots
+        const CODE_LINES_TEMPLATE = [
+            {
+                line: 'Line 1:',
+                template: '<span class="slot-container" data-slot="1"></span> <span class="slot-container" data-slot="4"></span> <span class="slot-container" data-slot="9"></span>(<span class="slot-container" data-slot="2"></span>("First die? "))'
+            },
+            { 
+                line: 'Line 2:',
+                template: '<span class="slot-container" data-slot="3"></span>(die_one)'
+            },
+            {
+                line: 'Line 3:',
+                template: 'die_two = int(<span class="slot-container" data-slot="2"></span>("Second die? "))' // Re-use 'input' for slot 2
+            },
+            {
+                line: 'Line 4:',
+                template: 'print(<span class="slot-container" data-slot="5"></span>)'
+            },
+            {
+                line: 'Line 5:',
+                template: '<span class="slot-container" data-slot="6"></span> <span class="slot-container" data-slot="4"></span> die_one <span class="slot-container" data-slot="7"></span> die_two'
+            },
+            {
+                line: 'Line 6:',
+                template: '<span class="slot-container" data-slot="3"></span>("Doubles? " + <span class="slot-container" data-slot="8"></span>(rolled_doubles))'
+            }
+        ];
+        
+        // Update CODE_PIECES to include duplicates needed for the slots:
+        // '=' is slot 4 (used twice), 'input' is slot 2 (used twice), 'print' is slot 3 (used twice).
+        const ALL_PIECES = [
+            ...CODE_PIECES,
+            { id: 2, piece: 'input', slot: 2, explanation: 'Duplicate of input function.' },
+            { id: 3, piece: 'print', slot: 3, explanation: 'Duplicate of print function.' },
+            { id: 4, piece: '=', slot: 4, explanation: 'Duplicate of assignment operator.' }
+        ].map((p, index) => ({...p, original_id: index + 1})); // Add unique ID for drag/drop tracking
+
+        let draggedElement = null;
+
+        // --- Utility Functions ---
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function createCodePiece(piece) {
+            const div = document.createElement('div');
+            div.className = 'code-piece bg-indigo-50 hover:bg-indigo-100 p-2 rounded-lg border border-indigo-200 text-sm text-gray-700';
+            div.textContent = piece.piece;
+            div.draggable = true;
+            div.setAttribute('data-piece-value', piece.piece);
+            div.setAttribute('data-correct-slot', piece.slot);
+            div.setAttribute('data-piece-id', piece.original_id);
+            div.addEventListener('dragstart', handleDragStart);
+            return div;
+        }
+
+        // --- Setup Game ---
+
+        function initializeGame() {
+            const sourceContainer = document.getElementById('draggable-items-container');
+            const templateContainer = document.getElementById('code-template-container');
+            const shuffledPieces = shuffleArray([...ALL_PIECES]);
+
+            sourceContainer.innerHTML = '';
+            templateContainer.innerHTML = '';
+
+            // 1. Populate source container with shuffled pieces
+            shuffledPieces.forEach(piece => {
+                sourceContainer.appendChild(createCodePiece(piece));
+            });
+
+            // 2. Populate target container with templates and attach slot listeners
+            CODE_LINES_TEMPLATE.forEach((line, index) => {
+                const lineDiv = document.createElement('div');
+                lineDiv.className = 'code-line p-3 rounded-lg flex items-center shadow-sm';
+                lineDiv.innerHTML = `<span class="mr-4 text-gray-500">${line.line}</span> <code class="whitespace-nowrap">${line.template}</code>`;
+                templateContainer.appendChild(lineDiv);
+            });
+
+            // 3. Attach D&D listeners to all generated slots
+            document.querySelectorAll('.slot-container').forEach(slot => {
+                slot.textContent = '';
+                slot.addEventListener('dragover', handleDragOver);
+                slot.addEventListener('dragleave', handleDragLeave);
+                slot.addEventListener('drop', handleDrop);
+                slot.addEventListener('dragenter', handleDragEnter); // Used to ensure proper active state
+            });
+
+            document.getElementById('check-button').addEventListener('click', checkSyntax);
+            document.getElementById('feedback-message').textContent = '';
+        }
+
+        // --- Drag & Drop Handlers ---
+
+        function handleDragStart(e) {
+            draggedElement = e.target;
+            e.dataTransfer.setData('text/plain', e.target.getAttribute('data-piece-id'));
+            e.target.classList.add('opacity-50');
+        }
+
+        function handleDragEnter(e) {
+            e.preventDefault();
+            const targetSlot = e.currentTarget;
+            if (!targetSlot.querySelector('.code-piece')) {
+                targetSlot.classList.add('active');
+            }
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+        }
+
+        function handleDragLeave(e) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('active');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            const targetSlot = e.currentTarget;
+            targetSlot.classList.remove('active');
+
+            if (!draggedElement) return;
+
+            // Handle replacement (swapping a piece already in the slot)
+            if (targetSlot.querySelector('.code-piece')) {
+                const existingPiece = targetSlot.querySelector('.code-piece');
+                const sourceContainer = document.getElementById('draggable-items-container');
+                
+                // Return existing piece to the source container
+                targetSlot.removeChild(existingPiece);
+                existingPiece.classList.add('code-piece'); 
+                existingPiece.classList.remove('bg-indigo-100');
+                existingPiece.draggable = true;
+                sourceContainer.appendChild(existingPiece);
+                
+                // Reset slot styling
+                targetSlot.classList.remove('filled', 'text-black');
+                targetSlot.textContent = '';
+            }
+            
+            // Place the dragged element into the target slot
+            draggedElement.classList.remove('opacity-50');
+            draggedElement.classList.remove('code-piece'); // Prevent dragging from slot
+            draggedElement.draggable = false;
+            
+            targetSlot.textContent = '';
+            targetSlot.classList.add('filled', 'text-black');
+            targetSlot.appendChild(draggedElement);
+
+            draggedElement = null;
+        }
+
+        document.addEventListener('dragend', function(e) {
+            if (e.target.draggable === true) {
+                e.target.classList.remove('opacity-50');
+            }
+        });
+
+        // --- Validation Logic ---
+
+        function checkSyntax() {
+            const allSlots = document.querySelectorAll('.slot-container');
+            const feedback = document.getElementById('feedback-message');
+            let totalSlots = 0;
+            let correctCount = 0;
+            let allFilled = true;
+
+            allSlots.forEach(slot => {
+                const piece = slot.querySelector('div');
+                totalSlots++;
+                slot.classList.remove('bg-red-200', 'bg-green-200'); // Reset background
+
+                if (!piece) {
+                    allFilled = false;
+                    slot.classList.add('bg-red-200');
+                    return;
+                }
+
+                // Get the piece value and the correct slot ID
+                const pieceValue = piece.getAttribute('data-piece-value');
+                const correctSlotId = parseInt(slot.getAttribute('data-slot'));
+                
+                // Find the token that belongs in this slot ID
+                const correctToken = CODE_PIECES.find(p => p.slot === correctSlotId);
+
+                // Check if the piece's value matches the correct token for this slot ID
+                if (correctToken && pieceValue === correctToken.piece) {
+                    correctCount++;
+                    slot.classList.add('bg-green-200', 'border-green-600');
+                    slot.classList.remove('border-red-600');
+                } else {
+                    slot.classList.add('bg-red-200', 'border-red-600');
+                    slot.classList.remove('border-green-600');
+                }
+            });
+
+            if (!allFilled) {
+                feedback.className = 'mt-4 sm:mt-0 text-lg font-medium text-yellow-600';
+                feedback.textContent = 'Please fill all the blanks before checking.';
+                return;
+            }
+
+            if (correctCount === totalSlots) {
+                feedback.className = 'mt-4 sm:mt-0 text-xl font-bold text-green-700';
+                feedback.textContent = '✅ Success! The Python syntax and program structure are 100% correct.';
+
+                // Show detailed explanation (Optional: we can expand this to explain why each token is correct)
+                showDetailedExplanation();
+
+                // Disable button
+                document.getElementById('check-button').disabled = true;
+            } else {
+                feedback.className = 'mt-4 sm:mt-0 text-lg font-medium text-red-600';
+                feedback.textContent = `❌ Keep trying! ${correctCount} of ${totalSlots} pieces are correct. Review variable names, operators, and function calls.`;
+            }
+        }
+
+        function showDetailedExplanation() {
+            const container = document.getElementById('feedback-message').parentNode.parentNode;
+            let explanationDiv = document.getElementById('detailed-explanation');
+
+            if (!explanationDiv) {
+                explanationDiv = document.createElement('div');
+                explanationDiv.id = 'detailed-explanation';
+                explanationDiv.className = 'mt-8 p-6 bg-green-50 border border-green-200 rounded-xl';
+                container.appendChild(explanationDiv);
+            }
+
+            let html = '<h3 class="text-lg font-bold text-green-800 mb-4">Concept Summary:</h3><div class="space-y-3">';
+
+            // Extract unique pieces by slot ID
+            const uniquePieces = [];
+            const seenSlots = new Set();
+            for (const piece of CODE_PIECES) {
+                if (!seenSlots.has(piece.slot)) {
+                    uniquePieces.push(piece);
+                    seenSlots.add(piece.slot);
+                }
+            }
+
+            uniquePieces.sort((a, b) => a.slot - b.slot).forEach(piece => {
+                html += `
+                    <div class="p-2 bg-white rounded-lg shadow-sm">
+                        <span class="font-bold text-indigo-700 font-mono">${piece.piece}</span>: <span class="text-sm text-gray-700">${piece.explanation}</span>
+                    </div>
+                `;
+            });
+            html += '</div>';
+            explanationDiv.innerHTML = html;
+        }
+
+
+        // Initialize the game when the window loads
+        window.onload = initializeGame;
+    </script>
+</body>
+</html>
